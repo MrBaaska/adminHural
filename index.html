@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Хурлын Удирдлага, QR Ирц ба Telegram</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background: #f1f5f9; }
+        .print-only { display: none; }
+        .signature-canvas {
+            display: block;
+            flex: 0 0 190px;
+            width: 190px;
+            height: 42px;
+            touch-action: none;
+            cursor: crosshair;
+            background: #fff;
+            border-bottom: 1px dotted #64748b;
+        }
+        @media print {
+            @page { size: A4; margin: 15mm; }
+            .no-print { display: none !important; }
+            #dashboardStats { display: none !important; }
+            .print-only { display: block !important; }
+            body {
+                background: #fff !important;
+                color: #111827 !important;
+                font: 11pt/1.4 "Times New Roman", serif !important;
+            }
+            main { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+            main > .grid { display: block !important; }
+            main > .grid > div { width: 100% !important; }
+            .print-area {
+                display: block !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: 0 !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                color: #111827 !important;
+            }
+            .print-area > :not([hidden]) ~ :not([hidden]) { margin-top: 5mm !important; }
+            .print-area .bg-slate-50,
+            .print-area .bg-amber-50\/60,
+            .print-area .bg-emerald-50\/70 { background: #fff !important; }
+            .print-area h2 { font-size: 16pt !important; text-align: center; margin: 4mm 0 !important; }
+            .print-area h3 { font-size: 11pt !important; margin-bottom: 2mm !important; break-after: avoid; }
+            .meeting-document-heading {
+                display: block !important;
+                text-align: center !important;
+                border-bottom: 1px solid #444 !important;
+            }
+            .meeting-document-heading > div:first-child {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                width: 100% !important;
+            }
+            .meeting-document-heading > div:first-child > div:first-child { justify-content: center !important; }
+            #detTitle { order: -1; width: 100% !important; text-align: center !important; }
+            #detStatusBadge {
+                background: #fff !important;
+                color: #111827 !important;
+                border: 1px solid #555 !important;
+            }
+            .print-area .max-h-60,
+            .print-area .max-h-28 { max-height: none !important; }
+            .print-area .overflow-y-auto,
+            .print-area .overflow-x-auto { overflow: visible !important; }
+            #proposalsContainer { padding-right: 0 !important; }
+            #detSummary { display: none !important; }
+            #printSummary { white-space: pre-wrap; min-height: 15mm; }
+            .print-area table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+            .print-area th,
+            .print-area td { border: 1px solid #555 !important; padding: 2mm !important; vertical-align: top; }
+            .print-area thead { display: table-header-group; }
+            .print-area tr,
+            .print-avoid-break { break-inside: avoid; page-break-inside: avoid; }
+            .decision-field {
+                width: 100% !important;
+                padding: 0 !important;
+                border: 0 !important;
+                border-radius: 0 !important;
+                background: transparent !important;
+                color: #111827 !important;
+                appearance: none;
+            }
+            .signature-section {
+                margin-top: 3mm !important;
+                padding-top: 2mm !important;
+                border-top-width: 1px !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            .signature-section > :not([hidden]) ~ :not([hidden]) { margin-top: 2mm !important; }
+            .signature-row {
+                display: grid !important;
+                grid-template-columns: 40mm 55mm 52mm;
+                align-items: end !important;
+                gap: 3mm !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            .signature-role { width: 40mm !important; line-height: 1.15; }
+            .signature-name {
+                width: 55mm !important;
+                height: 6mm !important;
+                line-height: 1 !important;
+                min-width: 0 !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                border: 0 !important;
+                border-radius: 0 !important;
+                outline: none !important;
+                box-shadow: none !important;
+                background: transparent !important;
+            }
+            .signature-name::placeholder { color: transparent !important; }
+            .signature-canvas {
+                width: 52mm !important;
+                height: 10mm !important;
+                background: #fff !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- Дээд навигаци -->
+    <header class="bg-slate-900 text-white shadow-lg no-print">
+        <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 p-2.5 rounded-xl">
+                    <i class="fa-solid fa-users-rectangle text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight">ХУРЛЫН УДИРДЛАГА • QR ИРЦ • TELEGRAM</h1>
+                    <p id="connStatus" class="text-xs text-emerald-400">Supabase холбогдож байна...</p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openNewMeetingModal()" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 transition shadow">
+                    <i class="fa-solid fa-plus"></i> Шинэ хурал зарлах
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6">
+        <!-- Нэгдсэн статистик -->
+        <div id="dashboardStats" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6 no-print">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p class="text-xs text-slate-500 font-medium">Нийт хурал</p>
+                <p id="statTotal" class="text-2xl font-bold text-slate-800 mt-1">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p class="text-xs text-slate-500 font-medium">Төлөвлөсөн / Явагдаж буй</p>
+                <p id="statActive" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p class="text-xs text-slate-500 font-medium">Дундаж үргэлжлэх хугацаа</p>
+                <p id="statAvgMin" class="text-2xl font-bold text-blue-600 mt-1">0 мин</p>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <p class="text-xs text-slate-500 font-medium">Нийт шийдвэрлэх ажил</p>
+                <p id="statTasks" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Зүүн багана: Хурлын жагсаалт -->
+            <div class="lg:col-span-4 space-y-4 no-print">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex gap-2 mb-3">
+                        <input type="text" id="searchInput" onkeyup="renderMeetingsList()" placeholder="Сэдэв, удирдагчаар хайх..." class="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500">
+                        <select id="statusFilter" onchange="renderMeetingsList()" class="px-2 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+                            <option value="ALL">Бүгд</option>
+                            <option value="Төлөвлөсөн">Төлөвлөсөн</option>
+                            <option value="Явагдаж байна">Явагдаж байна</option>
+                            <option value="Дууссан">Дууссан</option>
+                        </select>
+                    </div>
+                    <div id="meetingsList" class="space-y-3 max-h-[72vh] overflow-y-auto pr-1"></div>
+                </div>
+            </div>
+
+            <!-- Баруун багана: Сонгогдсон хурлын дэлгэрэнгүй -->
+            <div class="lg:col-span-8">
+                <div id="emptyDetail" class="bg-white rounded-xl p-12 text-center border border-slate-200 shadow-sm">
+                    <i class="fa-regular fa-folder-open text-4xl text-slate-300 mb-3"></i>
+                    <p class="text-slate-500 font-medium">Зүүн жагсаалтаас хурал сонгох эсвэл "Шинэ хурал зарлах" товчийг дарна уу.</p>
+                </div>
+
+                <div id="meetingDetail" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-6 print-area space-y-6">
+                    <!-- Толгой -->
+                    <div class="meeting-document-heading flex flex-wrap justify-between items-start gap-3 border-b border-slate-200 pb-4">
+                        <div>
+                            <div class="flex items-center gap-2 mb-1">
+                                <span id="detStatusBadge" class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-700"></span>
+                                <span id="detDateTime" class="text-xs text-slate-500 font-medium"></span>
+                            </div>
+                            <h2 id="detTitle" class="meeting-print-title text-xl font-bold text-slate-900"></h2>
+                        </div>
+                        <div class="flex flex-wrap gap-2 no-print">
+                            <button onclick="sendTelegramForCurrentMeeting()" class="px-3 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 rounded-lg text-xs font-semibold">
+                                <i class="fa-brands fa-telegram mr-1"></i> Telegram зар явуулах
+                            </button>
+                            <button onclick="window.print()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold">
+                                <i class="fa-solid fa-print mr-1"></i> Хэвлэх / PDF
+                            </button>
+                            <button onclick="deleteCurrentMeeting()" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg text-xs font-semibold">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Үндсэн үзүүлэлт -->
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200/80 text-sm">
+                        <div>
+                            <span class="text-xs text-slate-500 block">Байршил:</span>
+                            <strong id="detLocation" class="text-slate-800"></strong>
+                        </div>
+                        <div>
+                            <span class="text-xs text-slate-500 block">Удирдсан / Нарийн бичиг:</span>
+                            <strong id="detChair" class="text-slate-800"></strong>
+                        </div>
+                        <div>
+                            <span class="text-xs text-slate-500 block">Товлосон (<span id="detCount">0</span> хүн):</span>
+                            <span id="detParticipants" class="text-xs font-medium text-slate-700"></span>
+                        </div>
+                        <div class="hidden">
+                            <span class="text-xs text-slate-500 block">Үргэлжилсэн хугацаа:</span>
+                            <div class="flex items-center gap-1 mt-0.5">
+                                <input type="number" id="detDuration" class="w-16 px-2 py-0.5 text-sm font-bold border border-slate-300 rounded bg-white">
+                                <span class="text-xs text-slate-600">мин</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- QR Кодоор Ирц Бүртгэх Хэсэг -->
+                    <div class="hidden bg-indigo-50/60 border border-indigo-200 rounded-xl p-4 space-y-3">
+                        <div class="flex flex-wrap justify-between items-center gap-2">
+                            <h3 class="text-sm font-bold text-indigo-950 uppercase tracking-wider">
+                                <i class="fa-solid fa-qrcode mr-1.5 text-indigo-600"></i> Хурлын QR Ирц Бүртгэл (<span id="attCount">0</span> ирсэн)
+                            </h3>
+                            <span class="text-xs text-indigo-700">Гишүүдийн хуудсаар QR уншуулна эсвэл код/нэр бүртгэнэ</span>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                            <div class="md:col-span-4 flex flex-col items-center bg-white p-3 rounded-xl border border-indigo-100">
+                                <div id="meetingQrBox"></div>
+                                <span class="text-[11px] text-slate-500 mt-2 text-center">Утсаар уншуулах хурлын QR код</span>
+                            </div>
+                            <div class="md:col-span-8 space-y-2.5">
+                                <div class="flex gap-2 no-print">
+                                    <input type="text" id="manualAttendanceCode" onkeydown="if(event.key==='Enter') recordAttendance()" placeholder="Сканер эсвэл код/нэр (жнь: EMP0001 эсвэл Ахлах)..." class="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white">
+                                    <button onclick="recordAttendance()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-xs font-semibold">
+                                        Ирц бүртгэх
+                                    </button>
+                                </div>
+                                <div id="attendanceList" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pt-1"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Хэлэлцэх асуудал -->
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wider mb-2">1. Хэлэлцэх асуудлууд</h3>
+                        <div id="detAgenda" class="p-3 bg-amber-50/60 border border-amber-200/70 rounded-lg text-sm text-slate-700 whitespace-pre-line"></div>
+                    </div>
+
+                    <!-- Гишүүдээс ирсэн санал -->
+                    <div>
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wider">2. Оролцогчдоос ирсэн санал, төлөвлөгөө (<span id="propCount">0</span>)</h3>
+                            <button onclick="loadProposals(currentMeetingId)" class="text-xs text-blue-600 hover:underline no-print"><i class="fa-solid fa-rotate-right"></i> Шинэчлэх</button>
+                        </div>
+                        <div id="proposalsContainer" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
+                    </div>
+
+                    <!-- Дүгнэлт -->
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wider mb-2">3. Хурлын явц, дүгнэлт</h3>
+                        <textarea id="detSummary" rows="3" placeholder="Хурал дээр ямар асуудал хэрхэн яригдаж дүгнэгдсэнийг тэмдэглэнэ..." class="no-print w-full p-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-500"></textarea>
+                        <div id="printSummary" class="print-only text-sm"></div>
+                    </div>
+
+                    <!-- Гарсан шийдвэр -->
+                    <div>
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-sm font-bold text-slate-700 uppercase tracking-wider">4. Гарсан шийдвэр ба үүрэг даалгавар</h3>
+                            <button onclick="addDecisionRow()" class="no-print text-xs bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded-md font-medium">
+                                + Шийдвэр нэмэх
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                            <table class="w-full text-sm text-left">
+                                <thead class="bg-slate-100 text-xs text-slate-600 uppercase">
+                                    <tr>
+                                        <th class="px-3 py-2">Шийдвэр / Хийх ажил</th>
+                                        <th class="px-3 py-2 w-36">Хариуцах хүн</th>
+                                        <th class="px-3 py-2 w-32">Хугацаа</th>
+                                        <th class="px-3 py-2 w-32">Биелэлт</th>
+                                        <th class="px-2 py-2 w-8 no-print"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="decisionsBody" class="divide-y divide-slate-200"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <section class="signature-section print-avoid-break border-t-2 border-slate-300 pt-3 space-y-2">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-800 uppercase tracking-wider">5. Гарын үсэг, баталгаажуулалт</h3>
+                            <p class="no-print text-xs text-slate-500 mt-1">Гарын үсгийг хулганаар эсвэл мэдрэгчтэй дэлгэцээр зурна. Энэ нь цахим тоон гарын үсэг биш.</p>
+                        </div>
+                        <div class="signature-rows space-y-1">
+                            <div class="signature-row flex flex-wrap items-center gap-2">
+                                <strong class="signature-role shrink-0 text-xs text-slate-700">Боловсруулсан</strong>
+                                <input id="signatureNamePrepared" type="text" aria-label="Боловсруулсан хүний нэр, албан тушаал" class="signature-name min-w-0 flex-1 px-2 py-1 text-xs border border-slate-300 rounded" placeholder="Албан тушаал: Нэр">
+                                <canvas id="signatureCanvasPrepared" class="signature-canvas" width="640" height="160" aria-label="Боловсруулсан хүний гарын үсэг зурах хэсэг"></canvas>
+                                <button type="button" onclick="clearMeetingSignature('prepared')" class="no-print text-[10px] text-rose-600 hover:underline">Арилгах</button>
+                            </div>
+                            <div class="signature-row flex flex-wrap items-center gap-2">
+                                <strong class="signature-role shrink-0 text-xs text-slate-700">Хянаж, танилцсан</strong>
+                                <input id="signatureNameReviewed" type="text" aria-label="Хянаж танилцсан хүний нэр, албан тушаал" class="signature-name min-w-0 flex-1 px-2 py-1 text-xs border border-slate-300 rounded" placeholder="Албан тушаал: Нэр">
+                                <canvas id="signatureCanvasReviewed" class="signature-canvas" width="640" height="160" aria-label="Хянаж танилцсан хүний гарын үсэг зурах хэсэг"></canvas>
+                                <button type="button" onclick="clearMeetingSignature('reviewed')" class="no-print text-[10px] text-rose-600 hover:underline">Арилгах</button>
+                            </div>
+                            <div class="signature-row flex flex-wrap items-center gap-2">
+                                <strong class="signature-role shrink-0 text-xs text-slate-700">Баталгаажуулсан</strong>
+                                <input id="signatureNameApproved" type="text" aria-label="Баталгаажуулсан хүний нэр, албан тушаал" class="signature-name min-w-0 flex-1 px-2 py-1 text-xs border border-slate-300 rounded" placeholder="Албан тушаал: Нэр">
+                                <canvas id="signatureCanvasApproved" class="signature-canvas" width="640" height="160" aria-label="Баталгаажуулсан хүний гарын үсэг зурах хэсэг"></canvas>
+                                <button type="button" onclick="clearMeetingSignature('approved')" class="no-print text-[10px] text-rose-600 hover:underline">Арилгах</button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Хадгалах -->
+                    <div class="flex flex-wrap justify-between items-center gap-4 pt-4 border-t border-slate-200 no-print">
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs font-semibold text-slate-600">Хурлын төлөв:</label>
+                            <select id="detStatusSelect" class="px-3 py-1.5 text-sm border border-slate-300 rounded-lg bg-white font-medium">
+                                <option value="Төлөвлөсөн">Төлөвлөсөн</option>
+                                <option value="Явагдаж байна">Явагдаж байна</option>
+                                <option value="Дууссан">Дууссан (Хаах)</option>
+                            </select>
+                        </div>
+                        <button onclick="saveMeetingDetails()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg text-sm font-semibold shadow transition flex items-center gap-2">
+                            <i class="fa-solid fa-floppy-disk"></i> Тэмдэглэл ба Шийдвэрийг хадгалах
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Шинэ хурал зарлах Modal -->
+    <div id="newMeetingModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-3">
+                <h3 class="text-lg font-bold text-slate-800">Шинэ хурал зарлах</h3>
+                <button onclick="closeNewMeetingModal()" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <div class="space-y-3 text-sm">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Хурлын сэдэв *</label>
+                    <input type="text" id="newTitle" placeholder="Жишээ: Шагналт цалингийн талаар хэлэлцэх" class="w-full px-3 py-2 border rounded-lg">
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Огноо *</label>
+                        <input type="date" id="newDate" class="w-full px-3 py-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Эхлэх цаг *</label>
+                        <input type="time" id="newTime" value="09:00" class="w-full px-3 py-2 border rounded-lg">
+                    </div>
+                    <div class="hidden">
+                        <label class="block font-semibold text-slate-700 mb-1">Хугацаа (мин)</label>
+                        <input type="number" id="newDuration" value="40" class="w-full px-3 py-2 border rounded-lg">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Хаана болох *</label>
+                        <select id="newLocation" class="w-full px-3 py-2 border rounded-lg bg-white">
+                            <option value="Сургалтын танхим">Сургалтын танхим</option>
+                            <option value="Хурлын заал">Хурлын заал</option>
+                            <option value="Даргын өрөө">Даргын өрөө</option>
+                            <option value="Онлайн (Цахим)">Онлайн (Цахим)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-semibold text-slate-700 mb-1">Хурал удирдагч *</label>
+                        <input type="text" id="newChair" placeholder="Жишээ: Орлогч дарга" class="w-full px-3 py-2 border rounded-lg">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Нарийн бичиг</label>
+                    <input type="text" id="newSecretary" placeholder="Жишээ: Нарийн бичиг" class="w-full px-3 py-2 border rounded-lg">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Оролцох хүмүүс (таслалаар тусгаарлана уу)</label>
+                    <input type="text" id="newParticipants" placeholder="Орлогч, Ахлах, Нарийн бичиг" class="w-full px-3 py-2 border rounded-lg">
+                </div>
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">Хэлэлцэх асуудлууд</label>
+                    <textarea id="newAgenda" rows="3" placeholder="1. Шагналт цалингийн журам
+2. Санал бодол сонсох..." class="w-full px-3 py-2 border rounded-lg"></textarea>
+                </div>
+                <label class="flex items-center gap-2 pt-1 cursor-pointer">
+                    <input type="checkbox" id="sendTgOnCreate" checked class="w-4 h-4 rounded text-blue-600">
+                    <span class="text-xs font-semibold text-slate-700">Зарлах үед Telegram бүлэг рүү автомат мэдэгдэл илгээх</span>
+                </label>
+            </div>
+            <div class="flex justify-end gap-2 pt-3 border-t">
+                <button onclick="closeNewMeetingModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-lg">Цуцлах</button>
+                <button onclick="createMeeting()" class="px-5 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg">Зарлах & Хадгалах</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://kchdrpwotbkixyspqftc.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_3zx4PKCfAQAQtWcsVJ3Eqw_-KO1Q2aV';
+        const sbClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let allMeetings = [];
+        let currentMeetingId = null;
+        let currentDecisions = [];
+        const signatureRoles = [
+            { key: 'prepared', nameId: 'signatureNamePrepared', canvasId: 'signatureCanvasPrepared' },
+            { key: 'reviewed', nameId: 'signatureNameReviewed', canvasId: 'signatureCanvasReviewed' },
+            { key: 'approved', nameId: 'signatureNameApproved', canvasId: 'signatureCanvasApproved' }
+        ];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('newDate').valueAsDate = new Date();
+            initializeSignaturePads();
+            fetchMeetings();
+        });
+
+        window.addEventListener('beforeprint', prepareMeetingPrint);
+
+        function signatureStorageKey(meetingId) {
+            return `meeting-signatures:${meetingId}`;
+        }
+
+        function initializeSignaturePads() {
+            signatureRoles.forEach(role => {
+                const canvas = document.getElementById(role.canvasId);
+                const context = canvas.getContext('2d');
+                if (!context) {
+                    alert('Гарын үсэг зурах хэсгийг эхлүүлж чадсангүй.');
+                    return;
+                }
+
+                context.strokeStyle = '#0f172a';
+                context.lineWidth = 3;
+                context.lineCap = 'round';
+                context.lineJoin = 'round';
+                canvas.dataset.hasSignature = 'false';
+
+                let activePointerId = null;
+                const getPoint = event => {
+                    const rect = canvas.getBoundingClientRect();
+                    return {
+                        x: (event.clientX - rect.left) * canvas.width / rect.width,
+                        y: (event.clientY - rect.top) * canvas.height / rect.height
+                    };
+                };
+
+                canvas.addEventListener('pointerdown', event => {
+                    if (!currentMeetingId) {
+                        alert('Эхлээд хурал сонгоно уу.');
+                        return;
+                    }
+                    event.preventDefault();
+                    activePointerId = event.pointerId;
+                    canvas.setPointerCapture(activePointerId);
+                    const point = getPoint(event);
+                    context.beginPath();
+                    context.moveTo(point.x, point.y);
+                    canvas.dataset.hasSignature = 'true';
+                });
+                canvas.addEventListener('pointermove', event => {
+                    if (event.pointerId !== activePointerId) return;
+                    const point = getPoint(event);
+                    context.lineTo(point.x, point.y);
+                    context.stroke();
+                });
+                const finishStroke = event => {
+                    if (event.pointerId !== activePointerId) return;
+                    activePointerId = null;
+                    saveMeetingSignatures();
+                };
+                canvas.addEventListener('pointerup', finishStroke);
+                canvas.addEventListener('pointercancel', finishStroke);
+                document.getElementById(role.nameId).addEventListener('change', saveMeetingSignatures);
+            });
+        }
+
+        function loadMeetingSignatures(meetingId) {
+            let saved = {};
+            try {
+                const stored = localStorage.getItem(signatureStorageKey(meetingId));
+                if (stored) {
+                    saved = JSON.parse(stored);
+                    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+                        throw new Error('Гарын үсгийн хадгалсан өгөгдлийн формат буруу байна.');
+                    }
+                }
+            } catch (error) {
+                alert('Гарын үсгийн мэдээллийг уншихад алдаа гарлаа: ' + error.message);
+                return;
+            }
+
+            signatureRoles.forEach(role => {
+                const canvas = document.getElementById(role.canvasId);
+                const context = canvas.getContext('2d');
+                const signature = saved[role.key] || {};
+                document.getElementById(role.nameId).value = signature.name || '';
+                context.clearRect(0, 0, canvas.width, canvas.height);
+                canvas.dataset.hasSignature = signature.image ? 'true' : 'false';
+                if (signature.image) {
+                    const image = new Image();
+                    image.onload = () => {
+                        if (currentMeetingId === meetingId) {
+                            context.clearRect(0, 0, canvas.width, canvas.height);
+                            context.drawImage(image, 0, 0, canvas.width, canvas.height);
+                        }
+                    };
+                    image.onerror = () => alert('Хадгалсан гарын үсгийн дүрсийг нээж чадсангүй.');
+                    image.src = signature.image;
+                }
+            });
+        }
+
+        function saveMeetingSignatures() {
+            if (!currentMeetingId) return;
+            const signatures = {};
+            signatureRoles.forEach(role => {
+                const canvas = document.getElementById(role.canvasId);
+                signatures[role.key] = {
+                    name: document.getElementById(role.nameId).value.trim(),
+                    image: canvas.dataset.hasSignature === 'true' ? canvas.toDataURL('image/png') : ''
+                };
+            });
+            try {
+                localStorage.setItem(signatureStorageKey(currentMeetingId), JSON.stringify(signatures));
+            } catch (error) {
+                alert('Гарын үсгийг хадгалахад алдаа гарлаа: ' + error.message);
+            }
+        }
+
+        function clearMeetingSignature(roleKey) {
+            const role = signatureRoles.find(item => item.key === roleKey);
+            if (!role) return;
+            const canvas = document.getElementById(role.canvasId);
+            canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+            canvas.dataset.hasSignature = 'false';
+            saveMeetingSignatures();
+        }
+
+        function prepareMeetingPrint() {
+            const summary = document.getElementById('detSummary').value.trim();
+            document.getElementById('printSummary').textContent = summary || 'Хурлын дүгнэлт бүртгэгдээгүй.';
+            saveMeetingSignatures();
+        }
+
+        function getTgConfig() {
+            return {
+                token: localStorage.getItem('tg_meeting_token') || '',
+                chatId: localStorage.getItem('tg_meeting_chat_id') || '1406457719',
+                memberUrl: localStorage.getItem('tg_meeting_member_url') || window.location.href.replace(/[^/]*$/, 'members.html')
+            };
+        }
+
+        function escapeTelegramHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
+        function getMemberMeetingUrl(memberUrl, meetingId) {
+            if (!memberUrl) return '';
+            try {
+                const url = new URL(memberUrl, window.location.href);
+                url.search = '';
+                url.searchParams.set('meeting', meetingId);
+                return url.toString();
+            } catch (_) {
+                return memberUrl;
+            }
+        }
+
+        async function sendTelegramNotification(m) {
+            const cfg = getTgConfig();
+            if (!cfg.token || !cfg.chatId) {
+                alert('Telegram Bot Token олдсонгүй. Ижил browser дээр Telegram тохиргоогоо хадгалсан эсэхээ шалгана уу.');
+                return false;
+            }
+            const partsText = (m.participants && m.participants.length) ? m.participants.join(', ') : 'Бүх холбогдох албан хаагчид';
+            const memberUrl = getMemberMeetingUrl(cfg.memberUrl, m.id);
+            const text =
+                `📢 <b>ХУРЛЫН ЗАР</b>\n` +
+                `📌 <b>Сэдэв:</b> ${escapeTelegramHtml(m.title)}\n` +
+                `🗓 <b>Огноо/Цаг:</b> ${escapeTelegramHtml(m.meeting_date)} | ${escapeTelegramHtml(String(m.start_time).slice(0,5))} (${escapeTelegramHtml(m.duration_minutes)} мин)\n` +
+                `📍 <b>Байршил:</b> ${escapeTelegramHtml(m.location)}\n` +
+                `👤 <b>Удирдагч:</b> ${escapeTelegramHtml(m.chairperson)}\n` +
+                `👥 <b>Оролцогчид:</b> ${escapeTelegramHtml(partsText)}\n` +
+                `📝 <b>Хэлэлцэх асуудал:</b>\n${escapeTelegramHtml(m.agenda || 'Хурал дээр тодруулна')}\n\n` +
+                `👉 <b>Санал илгээх &amp; Ирц бүртгэх:</b> ${escapeTelegramHtml(memberUrl)}`;
+
+            try {
+                const res = await fetch(`https://api.telegram.org/bot${cfg.token}/sendMessage`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        chat_id: cfg.chatId,
+                        text: text,
+                        parse_mode: 'HTML',
+                        disable_web_page_preview: true
+                    })
+                });
+                const json = await res.json();
+                if (!json.ok) throw new Error(json.description || 'Telegram алдаа');
+                return true;
+            } catch (err) {
+                alert('Telegram мэдэгдэл илгээхэд алдаа гарлаа: ' + err.message);
+                return false;
+            }
+        }
+
+        async function sendTelegramForCurrentMeeting() {
+            const m = allMeetings.find(item => item.id === currentMeetingId);
+            if (!m) return;
+            const ok = await sendTelegramNotification(m);
+            if (ok) alert('Хурлын зар Telegram руу амжилттай илгээгдлээ!');
+        }
+
+        async function fetchMeetings() {
+            const statusEl = document.getElementById('connStatus');
+            const { data, error } = await sbClient
+                .from('meetings')
+                .select('*')
+                .order('meeting_date', { ascending: false })
+                .order('start_time', { ascending: false });
+
+            if (error) {
+                statusEl.textContent = 'Холболтын алдаа: ' + error.message;
+                statusEl.className = 'text-xs text-rose-400';
+                return;
+            }
+            statusEl.textContent = 'Supabase холбогдсон • Бэлэн';
+            statusEl.className = 'text-xs text-emerald-400';
+
+            allMeetings = data || [];
+            updateStats();
+            renderMeetingsList();
+            if (currentMeetingId) {
+                const updated = allMeetings.find(m => m.id === currentMeetingId);
+                if (updated) selectMeeting(updated.id);
+            }
+        }
+
+        function updateStats() {
+            document.getElementById('statTotal').textContent = allMeetings.length;
+            const active = allMeetings.filter(m => m.status !== 'Дууссан').length;
+            document.getElementById('statActive').textContent = active;
+            const totalMin = allMeetings.reduce((sum, m) => sum + (Number(m.duration_minutes) || 0), 0);
+            const avgMin = allMeetings.length ? Math.round(totalMin / allMeetings.length) : 0;
+            document.getElementById('statAvgMin').textContent = avgMin + ' мин';
+            const totalTasks = allMeetings.reduce((sum, m) => sum + (Array.isArray(m.decisions) ? m.decisions.length : 0), 0);
+            document.getElementById('statTasks').textContent = totalTasks;
+        }
+
+        function renderMeetingsList() {
+            const listEl = document.getElementById('meetingsList');
+            const q = document.getElementById('searchInput').value.toLowerCase();
+            const st = document.getElementById('statusFilter').value;
+
+            const filtered = allMeetings.filter(m => {
+                const matchQ = m.title.toLowerCase().includes(q) || m.chairperson.toLowerCase().includes(q);
+                const matchSt = st === 'ALL' || m.status === st;
+                return matchQ && matchSt;
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-6">Хурал олдсонгүй</p>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(m => {
+                const isSelected = m.id === currentMeetingId;
+                const badgeColor = m.status === 'Дууссан' ? 'bg-emerald-100 text-emerald-700' :
+                                   m.status === 'Явагдаж байна' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700';
+                return `
+                <div onclick="selectMeeting('${m.id}')" class="p-3.5 rounded-xl border cursor-pointer transition ${isSelected ? 'border-blue-500 bg-blue-50/50 shadow-sm' : 'border-slate-200 hover:border-blue-300 bg-white'}">
+                    <div class="flex justify-between items-start gap-2 mb-1">
+                        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${badgeColor}">${m.status}</span>
+                        <span class="text-xs text-slate-500">${m.meeting_date} • ${String(m.start_time).slice(0,5)}</span>
+                    </div>
+                    <h4 class="font-bold text-sm text-slate-800 line-clamp-1">${m.title}</h4>
+                    <div class="flex items-center justify-between text-xs text-slate-500 mt-2">
+                        <span><i class="fa-solid fa-location-dot mr-1"></i>${m.location}</span>
+                        <span><i class="fa-solid fa-users mr-1"></i>${(m.participants || []).length} хүн</span>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function renderMeetingQr(meetingId) {
+            const box = document.getElementById('meetingQrBox');
+            box.innerHTML = '';
+            const baseUrl = getTgConfig().memberUrl.split('?')[0];
+            const qrPayload = `${baseUrl}?meeting=${encodeURIComponent(meetingId)}`;
+            new QRCode(box, {
+                text: qrPayload,
+                width: 112,
+                height: 112
+            });
+        }
+
+        async function selectMeeting(id) {
+            currentMeetingId = id;
+            const m = allMeetings.find(item => item.id === id);
+            if (!m) return;
+
+            renderMeetingsList();
+            document.getElementById('emptyDetail').classList.add('hidden');
+            document.getElementById('meetingDetail').classList.remove('hidden');
+
+            document.getElementById('detTitle').textContent = m.title;
+            document.getElementById('detDateTime').textContent = `${m.meeting_date} | Эхлэх: ${String(m.start_time).slice(0,5)}`;
+            document.getElementById('detStatusBadge').textContent = m.status;
+            document.getElementById('detLocation').textContent = m.location;
+            document.getElementById('detChair').textContent = `${m.chairperson}${m.secretary ? ' / ' + m.secretary : ''}`;
+
+            const parts = m.participants || [];
+            document.getElementById('detCount').textContent = parts.length;
+            document.getElementById('detParticipants').textContent = parts.join(', ') || 'Бүртгэгдээгүй';
+
+            document.getElementById('detDuration').value = m.duration_minutes || 30;
+            document.getElementById('detAgenda').textContent = m.agenda || 'Хэлэлцэх асуудал оруулаагүй байна.';
+            document.getElementById('detSummary').value = m.discussion_summary || '';
+            document.getElementById('detStatusSelect').value = m.status;
+
+            renderMeetingQr(id);
+            currentDecisions = Array.isArray(m.decisions) ? [...m.decisions] : [];
+            renderDecisions();
+            loadMeetingSignatures(id);
+            await loadProposals(id);
+            await loadAttendance(id);
+        }
+
+        async function loadAttendance(meetingId) {
+            const { data } = await sbClient
+                .from('meeting_attendance')
+                .select('*')
+                .eq('meeting_id', meetingId)
+                .order('checked_in_at', { ascending: true });
+
+            const list = data || [];
+            document.getElementById('attCount').textContent = list.length;
+            const box = document.getElementById('attendanceList');
+            if (list.length === 0) {
+                box.innerHTML = `<span class="text-xs text-slate-400">Одоогоор ирц бүртгэгдээгүй байна.</span>`;
+                return;
+            }
+            box.innerHTML = list.map(a => `
+                <span class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-xs font-semibold text-indigo-900">
+                    ✓ ${a.member_code} <span class="text-[10px] font-normal text-slate-400">(${new Date(a.checked_in_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})})</span>
+                </span>
+            `).join('');
+        }
+
+        async function recordAttendance() {
+            if (!currentMeetingId) return;
+            const input = document.getElementById('manualAttendanceCode');
+            const code = input.value.trim();
+            if (!code) return;
+
+            const { error } = await sbClient.from('meeting_attendance').insert([{
+                meeting_id: currentMeetingId,
+                member_code: code
+            }]);
+
+            if (error) {
+                if (error.code === '23505') {
+                    alert('Энэ код/нэр аль хэдийн бүртгэгдсэн байна.');
+                } else {
+                    alert('Ирц бүртгэхэд алдаа: ' + error.message);
+                }
+                return;
+            }
+            input.value = '';
+            await loadAttendance(currentMeetingId);
+        }
+
+        async function loadProposals(meetingId) {
+            const container = document.getElementById('proposalsContainer');
+            const { data, error } = await sbClient
+                .from('meeting_proposals')
+                .select('*')
+                .eq('meeting_id', meetingId)
+                .order('created_at', { ascending: true });
+
+            if (error) return;
+            const list = data || [];
+            document.getElementById('propCount').textContent = list.length;
+
+            if (list.length === 0) {
+                container.innerHTML = `<div class="p-3 bg-slate-50 rounded-lg text-xs text-slate-500 text-center border border-dashed border-slate-300">Оролцогчдоос одоогоор санал ирүүлээгүй байна.</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(p => `
+                <div class="print-avoid-break p-3 rounded-lg border ${p.is_adopted ? 'bg-emerald-50/70 border-emerald-300' : 'bg-slate-50 border-slate-200'} flex justify-between items-start gap-3">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="font-bold text-xs text-slate-800">${p.sender_name}</span>
+                            <span class="text-[10px] px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 font-semibold">${p.proposal_type}</span>
+                            <span class="text-[11px] text-slate-400">${new Date(p.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                        </div>
+                        <p class="text-sm text-slate-700">${p.content}</p>
+                    </div>
+                    <button onclick="adoptProposalToDecision('${p.id}', '${p.sender_name.replace(/'/g, "\\'")}', '${p.content.replace(/'/g, "\\'")}')"
+                        class="no-print shrink-0 text-xs px-2.5 py-1 rounded border ${p.is_adopted ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-700 hover:bg-blue-50 border-slate-300'}">
+                        ${p.is_adopted ? '✓ Шийдвэрт орсон' : '+ Шийдвэр болгох'}
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        async function adoptProposalToDecision(propId, sender, content) {
+            await sbClient.from('meeting_proposals').update({ is_adopted: true }).eq('id', propId);
+            currentDecisions.push({
+                task: content,
+                owner: sender,
+                deadline: new Date().toISOString().slice(0, 10),
+                status: 'Хэрэгжиж буй'
+            });
+            renderDecisions();
+            loadProposals(currentMeetingId);
+        }
+
+        function renderDecisions() {
+            const tbody = document.getElementById('decisionsBody');
+            if (currentDecisions.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-xs text-slate-400">Шийдвэр бүртгэгдээгүй байна.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = currentDecisions.map((d, idx) => `
+                <tr>
+                    <td class="p-2"><input type="text" value="${d.task}" onchange="updateDecision(${idx}, 'task', this.value)" class="decision-field w-full px-2 py-1 border rounded text-xs"></td>
+                    <td class="p-2"><input type="text" value="${d.owner}" onchange="updateDecision(${idx}, 'owner', this.value)" class="decision-field w-full px-2 py-1 border rounded text-xs"></td>
+                    <td class="p-2"><input type="date" value="${d.deadline}" onchange="updateDecision(${idx}, 'deadline', this.value)" class="decision-field w-full px-2 py-1 border rounded text-xs"></td>
+                    <td class="p-2">
+                        <select onchange="updateDecision(${idx}, 'status', this.value)" class="decision-field w-full px-2 py-1 border rounded text-xs bg-white">
+                            <option value="Хэрэгжиж буй" ${d.status === 'Хэрэгжиж буй' ? 'selected' : ''}>Хэрэгжиж буй</option>
+                            <option value="Биелсэн" ${d.status === 'Биелсэн' ? 'selected' : ''}>Биелсэн</option>
+                            <option value="Хугацаа хэтэрсэн" ${d.status === 'Хугацаа хэтэрсэн' ? 'selected' : ''}>Хугацаа хэтэрсэн</option>
+                        </select>
+                    </td>
+                    <td class="p-2 text-center no-print">
+                        <button onclick="removeDecision(${idx})" class="text-rose-500 hover:text-rose-700"><i class="fa-solid fa-xmark"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function addDecisionRow() {
+            currentDecisions.push({ task: '', owner: '', deadline: new Date().toISOString().slice(0,10), status: 'Хэрэгжиж буй' });
+            renderDecisions();
+        }
+        function updateDecision(idx, field, val) { currentDecisions[idx][field] = val; }
+        function removeDecision(idx) { currentDecisions.splice(idx, 1); renderDecisions(); }
+
+        async function saveMeetingDetails() {
+            if (!currentMeetingId) return;
+            const payload = {
+                duration_minutes: Number(document.getElementById('detDuration').value) || 0,
+                discussion_summary: document.getElementById('detSummary').value,
+                decisions: currentDecisions,
+                status: document.getElementById('detStatusSelect').value
+            };
+
+            const { error } = await sbClient.from('meetings').update(payload).eq('id', currentMeetingId);
+            if (error) {
+                alert('Хадгалахад алдаа гарлаа: ' + error.message);
+            } else {
+                alert('Хурлын тэмдэглэл, шийдвэр амжилттай хадгалагдлаа!');
+                fetchMeetings();
+            }
+        }
+
+        function openNewMeetingModal() { document.getElementById('newMeetingModal').classList.remove('hidden'); }
+        function closeNewMeetingModal() { document.getElementById('newMeetingModal').classList.add('hidden'); }
+
+        async function createMeeting() {
+            const title = document.getElementById('newTitle').value.trim();
+            const meeting_date = document.getElementById('newDate').value;
+            const start_time = document.getElementById('newTime').value;
+            const duration_minutes = Number(document.getElementById('newDuration').value) || 30;
+            const location = document.getElementById('newLocation').value;
+            const chairperson = document.getElementById('newChair').value.trim();
+            const secretary = document.getElementById('newSecretary').value.trim();
+            const partsRaw = document.getElementById('newParticipants').value;
+            const participants = partsRaw.split(',').map(s => s.trim()).filter(Boolean);
+            const agenda = document.getElementById('newAgenda').value.trim();
+            const autoTg = document.getElementById('sendTgOnCreate').checked;
+
+            if (!title || !meeting_date || !chairperson) {
+                alert('Хурлын сэдэв, огноо, удирдагчийг заавал оруулна уу!');
+                return;
+            }
+
+            const { data, error } = await sbClient.from('meetings').insert([{
+                title, meeting_date, start_time, duration_minutes, location, chairperson, secretary, participants, agenda
+            }]).select();
+
+            if (error) {
+                alert('Алдаа: ' + error.message);
+                return;
+            }
+
+            closeNewMeetingModal();
+            await fetchMeetings();
+            if (data && data[0]) {
+                selectMeeting(data[0].id);
+                if (autoTg) await sendTelegramNotification(data[0]);
+            }
+        }
+
+        async function deleteCurrentMeeting() {
+            if (!currentMeetingId || !confirm('Энэ хурлын бүх мэдээллийг устгах уу?')) return;
+            await sbClient.from('meetings').delete().eq('id', currentMeetingId);
+            currentMeetingId = null;
+            document.getElementById('meetingDetail').classList.add('hidden');
+            document.getElementById('emptyDetail').classList.remove('hidden');
+            fetchMeetings();
+        }
+    </script>
+</body>
+</html>
